@@ -135,6 +135,9 @@
     <EmbeddedResource Include="BacSiForm.resx">
       <DependentUpon>BacSiForm.cs</DependentUpon>
     </EmbeddedResource>
+    <EmbeddedResource Include="DonThuocForm.resx">
+      <DependentUpon>DonThuocForm.cs</DependentUpon>
+    </EmbeddedResource>
     <EmbeddedResource Include="Properties\Resources.resx">
       <Generator>ResXFileCodeGenerator</Generator>
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>

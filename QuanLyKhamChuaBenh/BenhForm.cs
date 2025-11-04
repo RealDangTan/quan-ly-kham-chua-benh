@@ -33,48 +33,165 @@ namespace QuanLyKhamChuaBenh
             }
         }
 
-        private void btnEdit_Click(object s, EventArgs e)
+        private void btnEdit_Click(object sender, EventArgs e)
         {
-            if (grid.CurrentRow == null) return;
-            int ma = Convert.ToInt32(grid.CurrentRow.Cells["colMaBenh"].Value);
-            string ten = Convert.ToString(grid.CurrentRow.Cells["colTenBenh"].Value);
-            string moTa = Convert.ToString(grid.CurrentRow.Cells["colMoTa"].Value);
-
-            using var dlg = new BenhEditDialog(ten, moTa);
-            if (dlg.ShowDialog(this) == DialogResult.OK)
+            if (grid.CurrentRow == null)
             {
-                try
+                MessageBox.Show("Vui lòng chọn bệnh cần sửa.", "Thông báo",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var drv = grid.CurrentRow.DataBoundItem as DataRowView;
+            if (drv == null)
+            {
+                MessageBox.Show("Không thể lấy dữ liệu dòng được chọn.", "Lỗi",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            DataRow row = drv.Row;
+            int maBenh = Convert.ToInt32(row["MaBenh"]);
+            string tenBenh = Convert.ToString(row["TenBenh"]);
+            string moTa = Convert.ToString(row["MoTa"]);
+
+            using (var dlg = new BenhEditDialog(tenBenh, moTa))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK)
                 {
-                    using var cnn = new SqlConnection(_connStr);
-                    using var cmd = new SqlCommand("SuaBenh", cnn) { CommandType = CommandType.StoredProcedure };
-                    cmd.Parameters.AddWithValue("@MaBenh", ma);
-                    cmd.Parameters.AddWithValue("@TenBenh", dlg.TenBenh);
-                    cmd.Parameters.AddWithValue("@MoTa", (object)dlg.MoTa ?? DBNull.Value);
-                    cnn.Open(); cmd.ExecuteNonQuery(); LoadData();
+                    try
+                    {
+                        using (var cnn = new SqlConnection(_connStr))
+                        using (var cmd = new SqlCommand("SuaBenh", cnn))
+                        {
+                            cmd.CommandType = CommandType.StoredProcedure;
+                            cmd.Parameters.AddWithValue("@MaBenh", maBenh);
+                            cmd.Parameters.AddWithValue("@TenBenh", dlg.TenBenh);
+                            cmd.Parameters.AddWithValue("@MoTa", (object)dlg.MoTa ?? DBNull.Value);
+                            cnn.Open();
+                            cmd.ExecuteNonQuery();
+                        }
+                        LoadData();
+                    }
+                    catch (SqlException ex)
+                    {
+                        if (ex.Message.Contains("could not find") || ex.Message.Contains("does not exist"))
+                        {
+                            // fallback nếu chưa có procedure
+                            try
+                            {
+                                using (var cnn = new SqlConnection(_connStr))
+                                using (var cmd = new SqlCommand(@"
+UPDATE Benh
+SET TenBenh=@TenBenh, MoTa=@MoTa
+WHERE MaBenh=@MaBenh", cnn))
+                                {
+                                    cmd.Parameters.AddWithValue("@MaBenh", maBenh);
+                                    cmd.Parameters.AddWithValue("@TenBenh", dlg.TenBenh);
+                                    cmd.Parameters.AddWithValue("@MoTa", (object)dlg.MoTa ?? DBNull.Value);
+                                    cnn.Open();
+                                    cmd.ExecuteNonQuery();
+                                }
+                                LoadData();
+                            }
+                            catch (Exception innerEx)
+                            {
+                                MessageBox.Show("Không thể sửa bệnh.\n" + innerEx.Message);
+                            }
+                        }
+                        else
+                        {
+                            MessageBox.Show("Không thể sửa bệnh.\n" + ex.Message);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("Lỗi khi sửa bệnh:\n" + ex.Message,
+                            "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
                 }
-                catch (Exception ex) { MessageBox.Show("Sửa bệnh lỗi.\n" + ex.Message); }
             }
         }
 
-        private void btnDelete_Click(object s, EventArgs e)
-        {
-            if (grid.CurrentRow == null) return;
-            int ma = Convert.ToInt32(grid.CurrentRow.Cells["colMaBenh"].Value);
-            string ten = Convert.ToString(grid.CurrentRow.Cells["colTenBenh"].Value);
 
-            if (MessageBox.Show($"Xóa bệnh: {ten}?", "Xác nhận",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+        private void btnDelete_Click(object sender, EventArgs e)
+        {
+            if (grid.CurrentRow == null)
             {
-                try
+                MessageBox.Show("Vui lòng chọn bệnh cần xóa.", "Thông báo",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var drv = grid.CurrentRow.DataBoundItem as DataRowView;
+            if (drv == null)
+            {
+                MessageBox.Show("Không thể xác định dòng được chọn.", "Lỗi",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            DataRow row = drv.Row;
+            int maBenh = Convert.ToInt32(row["MaBenh"]);
+            string tenBenh = Convert.ToString(row["TenBenh"]);
+
+            if (MessageBox.Show($"Bạn có chắc muốn xóa bệnh:\n{tenBenh} (Mã {maBenh})?",
+                "Xác nhận xóa", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
+
+            try
+            {
+                using (var cnn = new SqlConnection(_connStr))
+                using (var cmd = new SqlCommand("XoaBenh", cnn))
                 {
-                    using var cnn = new SqlConnection(_connStr);
-                    using var cmd = new SqlCommand("XoaBenh", cnn) { CommandType = CommandType.StoredProcedure };
-                    cmd.Parameters.AddWithValue("@MaBenh", ma);
-                    cnn.Open(); cmd.ExecuteNonQuery(); LoadData();
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.AddWithValue("@MaBenh", maBenh);
+                    cnn.Open();
+                    cmd.ExecuteNonQuery();
                 }
-                catch (Exception ex) { MessageBox.Show("Xóa bệnh lỗi.\n" + ex.Message); }
+
+                LoadData();
+                MessageBox.Show("Đã xóa bệnh thành công.", "Thành công",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (SqlException ex)
+            {
+                if (ex.Message.Contains("could not find") || ex.Message.Contains("does not exist"))
+                {
+                    // fallback xóa trực tiếp
+                    try
+                    {
+                        using (var cnn = new SqlConnection(_connStr))
+                        using (var cmd = new SqlCommand("DELETE FROM Benh WHERE MaBenh=@MaBenh", cnn))
+                        {
+                            cmd.Parameters.AddWithValue("@MaBenh", maBenh);
+                            cnn.Open();
+                            cmd.ExecuteNonQuery();
+                        }
+
+                        LoadData();
+                        MessageBox.Show("Đã xóa bệnh thành công (thực hiện bằng truy vấn trực tiếp).",
+                            "Thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    catch (Exception innerEx)
+                    {
+                        MessageBox.Show("Không thể xóa bệnh.\n" + innerEx.Message,
+                            "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+                else
+                {
+                    MessageBox.Show("Không thể xóa bệnh.\n" + ex.Message,
+                        "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Không thể xóa bệnh.\n" + ex.Message,
+                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
+
 
         private void LoadData(string kw = null)
         {

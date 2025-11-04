@@ -69,13 +69,23 @@ namespace QuanLyKhamChuaBenh
         {
             if (grid.CurrentRow == null) return;
 
-            int maBS = Convert.ToInt32(grid.CurrentRow.Cells["colMaBS"].Value);
-            string hoTen = Convert.ToString(grid.CurrentRow.Cells["colHoTen"].Value);
-            string gioiTinh = Convert.ToString(grid.CurrentRow.Cells["colGioiTinh"].Value);
-            object ngaySinhObj = grid.CurrentRow.Cells["colNgaySinh"].Value;
-            DateTime? ngaySinh = ngaySinhObj == DBNull.Value || ngaySinhObj == null ? (DateTime?)null : Convert.ToDateTime(ngaySinhObj);
-            string sdt = Convert.ToString(grid.CurrentRow.Cells["colSDT"].Value);
-            int maKhoa = grid.CurrentRow.Cells["colMaKhoa"].Value == DBNull.Value ? 0 : Convert.ToInt32(grid.CurrentRow.Cells["colMaKhoa"].Value);
+            // lấy dòng đang chọn an toàn theo DataRowView
+            var drv = grid.CurrentRow.DataBoundItem as DataRowView;
+            if (drv == null)
+            {
+                MessageBox.Show("Không lấy được dòng hiện tại.", "Lỗi",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            // đọc dữ liệu từ DataRow
+            DataRow row = drv.Row;
+            int maBS = Convert.ToInt32(row["MaBS"]);
+            string hoTen = Convert.ToString(row["HoTen"]);
+            string gioiTinh = Convert.ToString(row["GioiTinh"]);
+            DateTime? ngaySinh = row["NgaySinh"] == DBNull.Value ? (DateTime?)null : Convert.ToDateTime(row["NgaySinh"]);
+            string sdt = Convert.ToString(row["SDT"]);
+            int maKhoa = row["MaKhoa"] == DBNull.Value ? 0 : Convert.ToInt32(row["MaKhoa"]);
 
             using (var dlg = new BacSiEditDialog(hoTen, gioiTinh, ngaySinh, sdt, maKhoa))
             {
@@ -107,35 +117,89 @@ namespace QuanLyKhamChuaBenh
             }
         }
 
+
         private void btnDelete_Click(object sender, EventArgs e)
         {
-            if (grid.CurrentRow == null) return;
-
-            int maBS = Convert.ToInt32(grid.CurrentRow.Cells["colMaBS"].Value);
-            string hoTen = Convert.ToString(grid.CurrentRow.Cells["colHoTen"].Value);
-
-            if (MessageBox.Show($"Xóa bác sĩ: {hoTen}?", "Xác nhận",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+            if (grid.CurrentRow == null)
             {
-                try
+                MessageBox.Show("Vui lòng chọn bác sĩ để xóa.", "Thông báo",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            // Lấy dòng hiện tại theo DataRowView
+            var drv = grid.CurrentRow.DataBoundItem as DataRowView;
+            if (drv == null)
+            {
+                MessageBox.Show("Không thể xác định dòng được chọn.", "Lỗi",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            DataRow row = drv.Row;
+            int maBS = Convert.ToInt32(row["MaBS"]);
+            string hoTen = Convert.ToString(row["HoTen"]);
+
+            if (MessageBox.Show($"Bạn có chắc muốn xóa bác sĩ:\n{hoTen} (Mã {maBS})?",
+                "Xác nhận xóa", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
+
+            try
+            {
+                using (var cnn = new SqlConnection(_connStr))
+                using (var cmd = new SqlCommand("XoaBacSi", cnn))
                 {
-                    using (var cnn = new SqlConnection(_connStr))
-                    using (var cmd = new SqlCommand("XoaBacSi", cnn))
-                    {
-                        cmd.CommandType = CommandType.StoredProcedure;
-                        cmd.Parameters.AddWithValue("@MaBS", maBS);
-                        cnn.Open();
-                        cmd.ExecuteNonQuery();
-                    }
-                    LoadData();
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.AddWithValue("@MaBS", maBS);
+                    cnn.Open();
+                    cmd.ExecuteNonQuery();
                 }
-                catch (Exception ex)
+
+                // Làm mới danh sách
+                LoadData();
+                MessageBox.Show("Đã xóa bác sĩ thành công.", "Thành công",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (SqlException ex)
+            {
+                // Nếu SP chưa có hoặc có ràng buộc FK (VD: HoSoKham liên quan)
+                // thì bắt lỗi SQL và thông báo thân thiện
+                if (ex.Message.Contains("does not exist"))
                 {
-                    MessageBox.Show("Không xóa được bác sĩ.\n" + ex.Message,
+                    // SP chưa có → fallback sang query trực tiếp
+                    try
+                    {
+                        using (var cnn = new SqlConnection(_connStr))
+                        using (var cmd = new SqlCommand("DELETE FROM BacSi WHERE MaBS=@MaBS", cnn))
+                        {
+                            cmd.Parameters.AddWithValue("@MaBS", maBS);
+                            cnn.Open();
+                            cmd.ExecuteNonQuery();
+                        }
+
+                        LoadData();
+                        MessageBox.Show("Đã xóa bác sĩ thành công (thực hiện bằng truy vấn trực tiếp).",
+                            "Thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    catch (Exception innerEx)
+                    {
+                        MessageBox.Show("Không thể xóa bác sĩ.\n" + innerEx.Message,
+                            "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+                else
+                {
+                    MessageBox.Show("Không thể xóa bác sĩ.\n" + ex.Message,
                         "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Không thể xóa bác sĩ.\n" + ex.Message,
+                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
+
 
         private void LoadData(string keyword = null)
         {

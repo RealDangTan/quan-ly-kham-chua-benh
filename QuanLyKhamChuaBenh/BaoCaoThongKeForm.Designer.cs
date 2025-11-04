@@ -60,7 +60,7 @@ namespace QuanLyKhamChuaBenh
             this.btnRefresh.Click += new System.EventHandler(this.btnRefresh_Click);
 
             // tabs
-            this.tabs.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.tabs.Dock = System.Windows.Forms.DockStyle.Fill; 
             this.tabs.Controls.Add(this.tabDoanhThu);
             this.tabs.Controls.Add(this.tabLuotKham);
             this.tabs.Controls.Add(this.tabBenhPhoBien);

@@ -33,48 +33,164 @@ namespace QuanLyKhamChuaBenh
             }
         }
 
-        private void btnEdit_Click(object s, EventArgs e)
+        private void btnEdit_Click(object sender, EventArgs e)
         {
-            if (grid.CurrentRow == null) return;
-            int ma = Convert.ToInt32(grid.CurrentRow.Cells["colMaPhong"].Value);
-            string ten = Convert.ToString(grid.CurrentRow.Cells["colTenPhong"].Value);
-            int maKhoa = grid.CurrentRow.Cells["colMaKhoa"].Value == DBNull.Value ? 0 : Convert.ToInt32(grid.CurrentRow.Cells["colMaKhoa"].Value);
-
-            using var dlg = new PhongKhamEditDialog(ten, maKhoa);
-            if (dlg.ShowDialog(this) == DialogResult.OK)
+            if (grid.CurrentRow == null)
             {
-                try
+                MessageBox.Show("Vui lòng chọn phòng khám cần sửa.", "Thông báo",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var drv = grid.CurrentRow.DataBoundItem as DataRowView;
+            if (drv == null)
+            {
+                MessageBox.Show("Không thể lấy dữ liệu dòng được chọn.", "Lỗi",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            DataRow row = drv.Row;
+            int maPhong = Convert.ToInt32(row["MaPhong"]);
+            string tenPhong = Convert.ToString(row["TenPhong"]);
+            int maKhoa = row["MaKhoa"] == DBNull.Value ? 0 : Convert.ToInt32(row["MaKhoa"]);
+
+            using (var dlg = new PhongKhamEditDialog(tenPhong, maKhoa))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK)
                 {
-                    using var cnn = new SqlConnection(_connStr);
-                    using var cmd = new SqlCommand("SuaPhongKham", cnn) { CommandType = CommandType.StoredProcedure };
-                    cmd.Parameters.AddWithValue("@MaPhong", ma);
-                    cmd.Parameters.AddWithValue("@TenPhong", dlg.TenPhong);
-                    cmd.Parameters.AddWithValue("@MaKhoa", dlg.MaKhoa);
-                    cnn.Open(); cmd.ExecuteNonQuery(); LoadData();
+                    try
+                    {
+                        using (var cnn = new SqlConnection(_connStr))
+                        using (var cmd = new SqlCommand("SuaPhongKham", cnn))
+                        {
+                            cmd.CommandType = CommandType.StoredProcedure;
+                            cmd.Parameters.AddWithValue("@MaPhong", maPhong);
+                            cmd.Parameters.AddWithValue("@TenPhong", dlg.TenPhong);
+                            cmd.Parameters.AddWithValue("@MaKhoa", dlg.MaKhoa);
+                            cnn.Open();
+                            cmd.ExecuteNonQuery();
+                        }
+                        LoadData();
+                    }
+                    catch (SqlException ex)
+                    {
+                        // Fallback nếu SP chưa có
+                        if (ex.Message.Contains("could not find") || ex.Message.Contains("does not exist"))
+                        {
+                            try
+                            {
+                                using (var cnn = new SqlConnection(_connStr))
+                                using (var cmd = new SqlCommand(@"
+UPDATE PhongKham
+SET TenPhong = @TenPhong, MaKhoa = @MaKhoa
+WHERE MaPhong = @MaPhong", cnn))
+                                {
+                                    cmd.Parameters.AddWithValue("@MaPhong", maPhong);
+                                    cmd.Parameters.AddWithValue("@TenPhong", dlg.TenPhong);
+                                    cmd.Parameters.AddWithValue("@MaKhoa", dlg.MaKhoa);
+                                    cnn.Open();
+                                    cmd.ExecuteNonQuery();
+                                }
+                                LoadData();
+                            }
+                            catch (Exception innerEx)
+                            {
+                                MessageBox.Show("Không thể sửa phòng khám.\n" + innerEx.Message);
+                            }
+                        }
+                        else
+                        {
+                            MessageBox.Show("Không thể sửa phòng khám.\n" + ex.Message);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("Lỗi khi sửa phòng khám:\n" + ex.Message,
+                            "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
                 }
-                catch (Exception ex) { MessageBox.Show("Sửa phòng lỗi.\n" + ex.Message); }
             }
         }
 
-        private void btnDelete_Click(object s, EventArgs e)
-        {
-            if (grid.CurrentRow == null) return;
-            int ma = Convert.ToInt32(grid.CurrentRow.Cells["colMaPhong"].Value);
-            string ten = Convert.ToString(grid.CurrentRow.Cells["colTenPhong"].Value);
 
-            if (MessageBox.Show($"Xóa phòng: {ten}?", "Xác nhận",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+        private void btnDelete_Click(object sender, EventArgs e)
+        {
+            if (grid.CurrentRow == null)
             {
-                try
+                MessageBox.Show("Vui lòng chọn phòng khám cần xóa.", "Thông báo",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var drv = grid.CurrentRow.DataBoundItem as DataRowView;
+            if (drv == null)
+            {
+                MessageBox.Show("Không thể xác định dòng được chọn.", "Lỗi",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            DataRow row = drv.Row;
+            int maPhong = Convert.ToInt32(row["MaPhong"]);
+            string tenPhong = Convert.ToString(row["TenPhong"]);
+
+            if (MessageBox.Show($"Bạn có chắc muốn xóa phòng khám:\n{tenPhong} (Mã {maPhong})?",
+                "Xác nhận xóa", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
+
+            try
+            {
+                using (var cnn = new SqlConnection(_connStr))
+                using (var cmd = new SqlCommand("XoaPhongKham", cnn))
                 {
-                    using var cnn = new SqlConnection(_connStr);
-                    using var cmd = new SqlCommand("XoaPhongKham", cnn) { CommandType = CommandType.StoredProcedure };
-                    cmd.Parameters.AddWithValue("@MaPhong", ma);
-                    cnn.Open(); cmd.ExecuteNonQuery(); LoadData();
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.AddWithValue("@MaPhong", maPhong);
+                    cnn.Open();
+                    cmd.ExecuteNonQuery();
                 }
-                catch (Exception ex) { MessageBox.Show("Xóa phòng lỗi.\n" + ex.Message); }
+
+                LoadData();
+                MessageBox.Show("Đã xóa phòng khám thành công.", "Thành công",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (SqlException ex)
+            {
+                if (ex.Message.Contains("could not find") || ex.Message.Contains("does not exist"))
+                {
+                    try
+                    {
+                        using (var cnn = new SqlConnection(_connStr))
+                        using (var cmd = new SqlCommand("DELETE FROM PhongKham WHERE MaPhong=@MaPhong", cnn))
+                        {
+                            cmd.Parameters.AddWithValue("@MaPhong", maPhong);
+                            cnn.Open();
+                            cmd.ExecuteNonQuery();
+                        }
+
+                        LoadData();
+                        MessageBox.Show("Đã xóa phòng khám thành công (thực hiện bằng truy vấn trực tiếp).",
+                            "Thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    catch (Exception innerEx)
+                    {
+                        MessageBox.Show("Không thể xóa phòng khám.\n" + innerEx.Message,
+                            "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+                else
+                {
+                    MessageBox.Show("Không thể xóa phòng khám.\n" + ex.Message,
+                        "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Không thể xóa phòng khám.\n" + ex.Message,
+                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
+
 
         private void LoadData(string kw = null)
         {

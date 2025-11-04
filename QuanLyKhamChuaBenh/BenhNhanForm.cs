@@ -66,16 +66,29 @@ namespace QuanLyKhamChuaBenh
 
         private void btnEdit_Click(object sender, EventArgs e)
         {
-            if (grid.CurrentRow == null) return;
+            if (grid.CurrentRow == null)
+            {
+                MessageBox.Show("Vui lòng chọn bệnh nhân cần sửa.", "Thông báo",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
 
-            int maBN = Convert.ToInt32(grid.CurrentRow.Cells["colMaBN"].Value);
-            string hoTen = Convert.ToString(grid.CurrentRow.Cells["colHoTen"].Value);
-            string gioiTinh = Convert.ToString(grid.CurrentRow.Cells["colGioiTinh"].Value);
-            object ngaySinhObj = grid.CurrentRow.Cells["colNgaySinh"].Value;
-            DateTime? ngaySinh = ngaySinhObj == DBNull.Value || ngaySinhObj == null ? (DateTime?)null : Convert.ToDateTime(ngaySinhObj);
-            string diaChi = Convert.ToString(grid.CurrentRow.Cells["colDiaChi"].Value);
-            string sdt = Convert.ToString(grid.CurrentRow.Cells["colSDT"].Value);
-            string maBHYT = Convert.ToString(grid.CurrentRow.Cells["colMaBHYT"].Value);
+            var drv = grid.CurrentRow.DataBoundItem as DataRowView;
+            if (drv == null)
+            {
+                MessageBox.Show("Không thể lấy dữ liệu dòng được chọn.", "Lỗi",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            DataRow row = drv.Row;
+            int maBN = Convert.ToInt32(row["MaBN"]);
+            string hoTen = Convert.ToString(row["HoTen"]);
+            string gioiTinh = Convert.ToString(row["GioiTinh"]);
+            DateTime? ngaySinh = row["NgaySinh"] == DBNull.Value ? (DateTime?)null : Convert.ToDateTime(row["NgaySinh"]);
+            string diaChi = Convert.ToString(row["DiaChi"]);
+            string sdt = Convert.ToString(row["SDT"]);
+            string maBHYT = Convert.ToString(row["MaBHYT"]);
 
             using (var dlg = new BenhNhanEditDialog(hoTen, gioiTinh, ngaySinh, diaChi, sdt, maBHYT))
             {
@@ -94,49 +107,136 @@ namespace QuanLyKhamChuaBenh
                             cmd.Parameters.AddWithValue("@DiaChi", (object)dlg.DiaChi ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@SDT", (object)dlg.SDT ?? DBNull.Value);
                             cmd.Parameters.AddWithValue("@MaBHYT", (object)dlg.MaBHYT ?? DBNull.Value);
+
                             cnn.Open();
                             cmd.ExecuteNonQuery();
                         }
-                        LoadData();
+
+                        LoadData(); // refresh grid
+                    }
+                    catch (SqlException ex)
+                    {
+                        // nếu procedure chưa có, fallback sang SQL thường
+                        if (ex.Message.Contains("could not find") || ex.Message.Contains("does not exist"))
+                        {
+                            try
+                            {
+                                using (var cnn = new SqlConnection(_connStr))
+                                using (var cmd = new SqlCommand(@"
+UPDATE BenhNhan
+SET HoTen=@HoTen, GioiTinh=@GioiTinh, NgaySinh=@NgaySinh,
+    DiaChi=@DiaChi, SDT=@SDT, MaBHYT=@MaBHYT
+WHERE MaBN=@MaBN", cnn))
+                                {
+                                    cmd.Parameters.AddWithValue("@MaBN", maBN);
+                                    cmd.Parameters.AddWithValue("@HoTen", dlg.HoTen);
+                                    cmd.Parameters.AddWithValue("@GioiTinh", (object)dlg.GioiTinh ?? DBNull.Value);
+                                    cmd.Parameters.AddWithValue("@NgaySinh", (object)dlg.NgaySinh ?? DBNull.Value);
+                                    cmd.Parameters.AddWithValue("@DiaChi", (object)dlg.DiaChi ?? DBNull.Value);
+                                    cmd.Parameters.AddWithValue("@SDT", (object)dlg.SDT ?? DBNull.Value);
+                                    cmd.Parameters.AddWithValue("@MaBHYT", (object)dlg.MaBHYT ?? DBNull.Value);
+                                    cnn.Open();
+                                    cmd.ExecuteNonQuery();
+                                }
+                                LoadData();
+                            }
+                            catch (Exception innerEx)
+                            {
+                                MessageBox.Show("Không thể sửa bệnh nhân.\n" + innerEx.Message);
+                            }
+                        }
+                        else
+                        {
+                            MessageBox.Show("Không thể sửa bệnh nhân.\n" + ex.Message);
+                        }
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show("Không sửa được bệnh nhân.\n" + ex.Message,
+                        MessageBox.Show("Lỗi khi cập nhật bệnh nhân:\n" + ex.Message,
                             "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     }
                 }
             }
         }
 
+
         private void btnDelete_Click(object sender, EventArgs e)
         {
-            if (grid.CurrentRow == null) return;
-
-            int maBN = Convert.ToInt32(grid.CurrentRow.Cells["colMaBN"].Value);
-            string hoTen = Convert.ToString(grid.CurrentRow.Cells["colHoTen"].Value);
-
-            if (MessageBox.Show($"Xóa bệnh nhân: {hoTen}?", "Xác nhận",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+            if (grid.CurrentRow == null)
             {
-                try
+                MessageBox.Show("Vui lòng chọn bệnh nhân cần xóa.", "Thông báo",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var drv = grid.CurrentRow.DataBoundItem as DataRowView;
+            if (drv == null)
+            {
+                MessageBox.Show("Không thể xác định dòng được chọn.", "Lỗi",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            DataRow row = drv.Row;
+            int maBN = Convert.ToInt32(row["MaBN"]);
+            string hoTen = Convert.ToString(row["HoTen"]);
+
+            if (MessageBox.Show($"Bạn có chắc muốn xóa bệnh nhân:\n{hoTen} (Mã {maBN})?",
+                "Xác nhận xóa", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
+
+            try
+            {
+                using (var cnn = new SqlConnection(_connStr))
+                using (var cmd = new SqlCommand("XoaBenhNhan", cnn))
                 {
-                    using (var cnn = new SqlConnection(_connStr))
-                    using (var cmd = new SqlCommand("XoaBenhNhan", cnn))
-                    {
-                        cmd.CommandType = CommandType.StoredProcedure;
-                        cmd.Parameters.AddWithValue("@MaBN", maBN);
-                        cnn.Open();
-                        cmd.ExecuteNonQuery();
-                    }
-                    LoadData();
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.AddWithValue("@MaBN", maBN);
+                    cnn.Open();
+                    cmd.ExecuteNonQuery();
                 }
-                catch (Exception ex)
+
+                LoadData();
+                MessageBox.Show("Đã xóa bệnh nhân thành công.", "Thành công",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (SqlException ex)
+            {
+                if (ex.Message.Contains("could not find") || ex.Message.Contains("does not exist"))
                 {
-                    MessageBox.Show("Không xóa được bệnh nhân.\n" + ex.Message,
+                    try
+                    {
+                        using (var cnn = new SqlConnection(_connStr))
+                        using (var cmd = new SqlCommand("DELETE FROM BenhNhan WHERE MaBN=@MaBN", cnn))
+                        {
+                            cmd.Parameters.AddWithValue("@MaBN", maBN);
+                            cnn.Open();
+                            cmd.ExecuteNonQuery();
+                        }
+
+                        LoadData();
+                        MessageBox.Show("Đã xóa bệnh nhân thành công (thực hiện bằng truy vấn trực tiếp).",
+                            "Thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    catch (Exception innerEx)
+                    {
+                        MessageBox.Show("Không thể xóa bệnh nhân.\n" + innerEx.Message,
+                            "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+                else
+                {
+                    MessageBox.Show("Không thể xóa bệnh nhân.\n" + ex.Message,
                         "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Không thể xóa bệnh nhân.\n" + ex.Message,
+                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
+
 
         private void LoadData(string keyword = null)
         {
